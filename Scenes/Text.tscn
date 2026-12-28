@@ -1,0 +1,14 @@
+[gd_scene format=3 uid="uid://c8fk4k4vhy21u"]
+
+[ext_resource type="Theme" uid="uid://bfyunul1cia33" path="res://UI/Tunic UI.tres" id="1_yjwyh"]
+[ext_resource type="Script" uid="uid://bcp8w46u31udb" path="res://Scripts/Text.gd" id="2_aymh6"]
+
+[node name="Text" type="LineEdit" unique_id=645079917]
+offset_right = 68.5
+offset_bottom = 31.0
+size_flags_vertical = 4
+theme = ExtResource("1_yjwyh")
+placeholder_text = "Text"
+alignment = 1
+expand_to_text_length = true
+script = ExtResource("2_aymh6")

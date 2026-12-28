@@ -1,9 +1,9 @@
-tool
+@tool
 extends Node
 
-var translations
+var translations : Dictionary 
 
-const base_scale = [
+const base_scale : Array[float] = [
 	16.35, # 0 C
 	17.32, # 1
 	18.35, # 2 D
@@ -18,21 +18,22 @@ const base_scale = [
 	30.87, # 11 B
 ]
 
-var main_writer
+var main_writer : Trunic
 var file_dialog : FileDialog
 
 signal data_updated
 
 func _enter_tree() -> void:
-	var file = File.new()
-	file.open("res://translations.json", File.READ)
-	var json = file.get_as_text()
-	translations = parse_json(json)
+	var file := FileAccess.open("res://translations.json", FileAccess.READ)
+	var json := file.get_as_text()
+	var test_json_conv := JSON.new()
+	test_json_conv.parse(json)
+	translations = test_json_conv.data
 	file.close()
 
 func _ready():
-	main_writer = get_node("/root/Translator/HSplitContainer/Control/VSplitContainer/Preview Panel/ScrollContainer/Trunic Writer")
-	file_dialog = get_node("/root/Translator/FileDialog")
+	main_writer = get_tree().current_scene.get_node("%TrunicWriter")
+	file_dialog = get_tree().current_scene.get_node("%FileDialog")
 
 	main_writer.patterns = [
 		[ # line
@@ -60,7 +61,7 @@ func get_translation(group: String, key: String, value) -> Dictionary:
 	if value is Array:
 		for entry in translations[group]:
 			if entry.has(key):
-				var found = true
+				var found := true
 				for i in min(len(entry[key]), len(value)):
 					if not entry[key][i] == value[i]:
 						found = false

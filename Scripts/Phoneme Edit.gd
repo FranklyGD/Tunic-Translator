@@ -1,216 +1,183 @@
-tool
+@tool
 extends TextEdit
 
-var last_line_count = 0
-var last_line = 0
-var last_word_rune = {}
+var code_highlighter := CodeHighlighter.new()
 
 func _ready() -> void:
-	connect("cursor_changed", self, "_cursor_changed")
-	connect("text_changed", self, "_text_changed")
+	syntax_highlighter = code_highlighter
+
+	text_changed.connect(_text_changed)
 	
 	for entry in Persistent.translations.vowels:
-		add_keyword_color(entry.phoneme, Color.lightcoral)
-		add_keyword_color(entry.phoneme.to_lower(), Color.lightcoral)
+		code_highlighter.add_keyword_color(entry.phoneme, Color.LIGHT_CORAL)
+		code_highlighter.add_keyword_color(entry.phoneme.to_lower(), Color.LIGHT_CORAL)
 	for entry in Persistent.translations.consonants:
-		add_keyword_color(entry.phoneme, Color.lightgreen)
-		add_keyword_color(entry.phoneme.to_lower(), Color.lightgreen)
+		code_highlighter.add_keyword_color(entry.phoneme, Color.LIGHT_GREEN)
+		code_highlighter.add_keyword_color(entry.phoneme.to_lower(), Color.LIGHT_GREEN)
 	
-	update()
+	code_highlighter.symbol_color = Color.WHITE
 	
+	queue_redraw()
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_EDITOR_PRE_SAVE:
+			syntax_highlighter = null
+		NOTIFICATION_EDITOR_POST_SAVE:
+			syntax_highlighter = code_highlighter
+
 func _text_changed() -> void:
-	# Get first rune
-	var start_line
-	var start_word
-	var start_rune
+	Persistent.main_writer.patterns = _parse_text(text)
+	Persistent.data_updated.emit()
+
+## Parses the same phoneme notation the editor already uses:
+##   single space  separates items in a word
+##   double space  separates words
+##   newline       separates lines
+## Punctuation becomes literal text automatically. Wrap a run of plain text
+## text in {braces} to keep it as one literal token (spaces inside are kept).
+func _parse_text(contents: String) -> Array:
+	var result := []
 	
-	var end_line
-	var end_word
-	var end_rune
+	for line in contents.split("\n", true):
+		result.append(_parse_line(line))
 	
-	var current_line = cursor_get_line()
-	var current_column = cursor_get_column()
+	return result
+
+func _parse_line(line: String) -> Array:
+	var words := []
+	var current_word := []
+	var token_buffer := ""
+	var i := 0
+	var length := len(line)
 	
-	var current_word_rune = get_wr(current_line, current_column)
-	
-	if get_line_count() < last_line_count: # Erased lines
-		start_line = current_line
-		start_word = current_word_rune.word
-		start_rune = current_word_rune.rune
+	while i < length:
+		var char := line[i]
 		
-		end_line = get_line_count() - 1
-		
-	else:
-		if current_line == last_line:
-			start_line = current_line
-			end_line = start_line
+		if char == "{":
+			if not token_buffer.is_empty():
+				current_word.append(_phoneme_item(token_buffer))
+				token_buffer = ""
 			
-			if current_word_rune.word == last_word_rune.word:
-				start_word = current_word_rune.word
-				end_word = start_word
-			
-				if current_word_rune.rune > last_word_rune.rune:
-					start_rune = last_word_rune.rune
-					end_rune = current_word_rune.rune
-				else:
-					start_rune = current_word_rune.rune
-					end_rune = last_word_rune.rune
-			
-			elif current_word_rune.word > last_word_rune.word:
-				start_word = last_word_rune.word
-				start_rune = last_word_rune.rune
-				
-				end_word = current_word_rune.word
-				end_rune = current_word_rune.rune
+			var close_index := line.find("}", i + 1)
+			if close_index == -1:
+				var literal := line.substr(i + 1)
+				if not literal.is_empty():
+					current_word.append(literal)
+				i = length
 			else:
-				start_word = current_word_rune.word
-				start_rune = current_word_rune.rune
-				
-				end_word = last_word_rune.word
-				end_rune = last_word_rune.rune
+				var literal := line.substr(i + 1, close_index - i - 1)
+				if not literal.is_empty():
+					current_word.append(literal)
+				i = close_index + 1
+		
+		elif char == " " or char == "\t":
+			if not token_buffer.is_empty():
+				current_word.append(_phoneme_item(token_buffer))
+				token_buffer = ""
 			
-		elif current_line > last_line:
-			start_line = last_line
-			start_word = last_word_rune.word
-			start_rune = last_word_rune.rune
+			var space_start := i
+			while i < length and (line[i] == " " or line[i] == "\t"):
+				i += 1
 			
-			end_line = current_line
-			end_word = current_word_rune.word
-			end_rune = current_word_rune.rune
+			# Two or more spaces start a new Trunic word.
+			if i - space_start >= 2 and not current_word.is_empty():
+				words.append(current_word)
+				current_word = []
+		
+		elif char == "}":
+			if not token_buffer.is_empty():
+				current_word.append(_phoneme_item(token_buffer))
+				token_buffer = ""
+			i += 1
+		
+		elif _is_phoneme_character(char):
+			token_buffer += char
+			i += 1
+		
 		else:
-			start_line = current_line
-			start_word = current_word_rune.word
-			start_rune = current_word_rune.rune
+			if not token_buffer.is_empty():
+				current_word.append(_phoneme_item(token_buffer))
+				token_buffer = ""
 			
-			end_line = last_line
-			end_word = last_word_rune.word
-			end_rune = last_word_rune.rune
+			# Keep a run of punctuation together (for example "..." or "?!").
+			var literal_start := i
+			while i < length and not _is_phoneme_character(line[i]) and line[i] != "{" and line[i] != "}" and line[i] != " " and line[i] != "\t":
+				i += 1
+			
+			if i == literal_start:
+				i += 1
+			
+			var literal := line.substr(literal_start, i - literal_start)
+			if not literal.is_empty():
+				current_word.append(literal)
 	
-	var line = start_line
-	var word = start_word
-	var rune = start_rune
+	if not token_buffer.is_empty():
+		current_word.append(_phoneme_item(token_buffer))
+	if not current_word.is_empty():
+		words.append(current_word)
 	
-	Persistent.main_writer.patterns.resize(get_line_count())
-	
-	while false and line <= end_line:
+	return words
 
-		var words = get_line(line).split("  ")
-		if not Persistent.main_writer.patterns[line]:
-			Persistent.main_writer.patterns[line] = []
-		Persistent.main_writer.patterns[line].resize(len(words))
-		
-		while end_word != null and word <= end_word or (end_word == null or line != end_line) and word < len(words):
-			
-			var runes = words[word].split(" ")
-			if not Persistent.main_writer.patterns[line][word]:
-				Persistent.main_writer.patterns[line][word] = []
-			Persistent.main_writer.patterns[line][word].resize(len(runes))
-			
-			while end_rune != null and rune <= end_rune or (end_rune == null or line != end_line and word != end_word) and rune < len(runes):
-				
-				Persistent.main_writer.patterns[line][word][rune] = get_pattern_from_phonemes(runes[rune])
-		
-				rune += 1
-			
-			rune = 0
-			word += 1
-		
-		word = 0
-		line += 1
-	
-	while line <= end_line:
+func _phoneme_item(token: String) -> Variant:
+	var pattern := _get_pattern_from_phonemes(token)
 
-		var words = get_line(line).split("  ")
-		if not Persistent.main_writer.patterns[line]:
-			Persistent.main_writer.patterns[line] = []
-		Persistent.main_writer.patterns[line].resize(len(words))
+	if not pattern.is_empty():
+		return pattern
 		
-		while word < len(words):
-			
-			var runes = words[word].split(" ")
-			if not Persistent.main_writer.patterns[line][word]:
-				Persistent.main_writer.patterns[line][word] = []
-			Persistent.main_writer.patterns[line][word].resize(len(runes))
-			
-			while rune < len(runes):
-				
-				Persistent.main_writer.patterns[line][word][rune] = get_pattern_from_phonemes(runes[rune])
-		
-				rune += 1
-			
-			rune = 0
-			word += 1
-		
-		word = 0
-		line += 1
-	
-	Persistent.main_writer.update()
-	Persistent.emit_signal("data_updated")
-	last_line_count = get_line_count()
-	
-func _cursor_changed() -> void:
-	last_line = cursor_get_line()
-	last_word_rune = get_wr(last_line, cursor_get_column())
+	return token
 
-func get_wr(line: int, column: int) -> Dictionary:
-	var substring = get_line(line).substr(0, column)
-	
-	var words = substring.split("  ")
-	var word_idx = len(words) - 1
-	
-	var rune_idx = len(words[word_idx].split(" ")) - 1
-	
-	return {"word": word_idx, "rune": rune_idx}
+func _is_phoneme_character(ch: String) -> bool:
+	if ch == "'" or ch == "_":
+		return true
+	var code := ch.unicode_at(0)
+	return (code >= 0x30 and code <= 0x39) or (code >= 0x41 and code <= 0x5A) or (code >= 0x61 and code <= 0x7A)
 
-func get_pattern_from_phonemes(phoneme_pair: String) -> Array:
-	var pattern = [
-		false, false, false, false, false,
-		false, false, false, false, false, false,
-		false
-	]
+func _get_pattern_from_phonemes(phoneme_pair: String) -> Array[bool]:
+	var pattern : Array[bool] = []
 		
-	if not phoneme_pair.empty():
+	if not phoneme_pair.is_empty():
+		pattern.resize(12)
+		pattern.fill(false)
+
 		# Split Text
-		var phonemes = phoneme_pair.to_upper().split("'")
+		var phonemes := phoneme_pair.to_upper().split("'")
 		
 		# Find Correct Patterns
-		var flipped = false
+		var flipped := false
 		
-		var translation_c : Dictionary
-		var translation_v : Dictionary
+		var translation_c: Dictionary
+		var translation_v: Dictionary
 		
 		translation_c = Persistent.get_translation("consonants", "phoneme", phonemes[0])
-		if translation_c.empty():
+		if translation_c.is_empty():
 			translation_c = Persistent.get_translation("consonants", "aliases", phonemes[0])
 		
-		if translation_c.empty():
+		if translation_c.is_empty():
 			translation_v = Persistent.get_translation("vowels", "phoneme", phonemes[0])
-			if translation_v.empty():
+			if translation_v.is_empty():
 				translation_v = Persistent.get_translation("vowels", "aliases", phonemes[0])
 			if len(phonemes) > 1:
 				flipped = true
 		elif len(phonemes) > 1:
 			translation_v = Persistent.get_translation("vowels", "phoneme", phonemes[1])
-			if translation_v.empty():
+			if translation_v.is_empty():
 				translation_v = Persistent.get_translation("vowels", "aliases", phonemes[1])
 			
 		if flipped:
 			translation_c = Persistent.get_translation("consonants", "phoneme", phonemes[1])
-			if translation_c.empty():
+			if translation_c.is_empty():
 				translation_c = Persistent.get_translation("consonants", "aliases", phonemes[1])
 		
 		# Set Rune Pattern
-		if not translation_v.empty():
+		if not translation_v.is_empty():
 			for i in 5:
 				pattern[i] = translation_v.rune[i]
 				
-		if not translation_c.empty():
+		if not translation_c.is_empty():
 			for i in 6:
-				pattern[i+5] = translation_c.rune[i]
+				pattern[i + 5] = translation_c.rune[i]
 
 		pattern[11] = flipped
 		
 	return pattern
-	
-func update() -> void:
-	last_line_count = get_line_count()

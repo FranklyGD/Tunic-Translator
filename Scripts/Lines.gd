@@ -1,10 +1,10 @@
 extends Node
 
 var line_scene = preload("res://Scenes/Line.tscn")
-onready var line_instance: Node = line_scene.instance()
+@onready var line_instance: Line = line_scene.instantiate()
 
-func add_line(idx: int = get_line_count(), update: bool = false) -> Node:
-	var line = line_instance.duplicate()
+func add_line(idx: int = _get_line_count(), update: bool = false) -> Node:
+	var line : Line = line_instance.duplicate()
 	
 	add_child(line, true)
 	move_child(line, idx)
@@ -15,11 +15,11 @@ func add_line(idx: int = get_line_count(), update: bool = false) -> Node:
 	return line
 
 func clear() -> void:
-	for i in get_line_count():
+	for i in _get_line_count():
 		get_child(i).queue_free()
 
-func get_line_count() -> int:
+func _get_line_count() -> int:
 	return get_child_count() - 1
 
 func _add_line_button_pressed() -> void:
-	add_line(get_line_count(), true)
+	add_line(_get_line_count(), true)

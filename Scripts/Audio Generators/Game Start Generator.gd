@@ -1,61 +1,61 @@
 extends AudioStreamPlayer
 		
 func generate(data: Dictionary):
-	var notes: PoolIntArray = data.notes
+	var notes: PackedInt32Array = data.notes
 	var nps: float = data.nps
-	generate_sample(notes, nps)
+	_generate_sample(notes, nps)
 	
-func generate_sample(notes: PoolIntArray, nps: float = 12):
-	var sample = AudioStreamSample.new()
-	sample.format = AudioStreamSample.FORMAT_16_BITS
-	sample.loop_mode = AudioStreamSample.LOOP_DISABLED
+func _generate_sample(notes: PackedInt32Array, nps: float = 12):
+	var sample := AudioStreamWAV.new()
+	sample.format = AudioStreamWAV.FORMAT_16_BITS
+	sample.loop_mode = AudioStreamWAV.LOOP_DISABLED
 	sample.stereo = false
 	sample.mix_rate = 44100
 	
-	var delta = nps / sample.mix_rate
+	var delta := nps / sample.mix_rate
 		
-	var phase_times = PoolRealArray()
+	var phase_times := PackedFloat32Array()
 	for i in 9:
 		phase_times.append(0.0)
-	var note_count = len(notes)
+	var note_count := len(notes)
 	
-	var raw_values = PoolRealArray()
-	var beat_time = 0.0
+	var raw_values := PackedFloat32Array()
+	var beat_time := 0.0
 	while beat_time < note_count + 20:
 		# Get frequency from note
-		var note = notes[int(min(beat_time, note_count - 1))]
-		var octave = note / 12 + 4
+		var note := notes[int(min(beat_time, note_count - 1))]
+		var octave := note / 12 + 4
 		note = note % 12
-		var frequency = Persistent.base_scale[note] * pow(2, octave)
+		var frequency := Persistent.base_scale[note] * pow(2, octave)
 		
 		if fmod(beat_time, 1) > 0.9:
 			# Slide
-			var note2 = notes[int(min(beat_time + 1, note_count - 1))]
-			var octave2 = note2 / 12 + 4
+			var note2 := notes[int(min(beat_time + 1, note_count - 1))]
+			var octave2 := note2 / 12 + 4
 			note2 = note2 % 12
-			var frequency2 = Persistent.base_scale[note2] * pow(2, octave2)
+			var frequency2 := Persistent.base_scale[note2] * pow(2, octave2)
 			frequency = lerp(frequency, frequency2, (fmod(beat_time, 1)-0.9) / 0.1)
 			
 		# Write wave form value
-		var value = 0.0
+		var value := 0.0
 		
-		var amp = 16.35 * pow(2, 4) / frequency
+		var amp := 16.35 * pow(2, 4) / frequency
 		if beat_time < note_count:
 			amp *= 1
 		else:
 			amp *= 1 - (beat_time - note_count) * 0.05
 		
-		value += sinwave_gen(phase_times[0], amp)
+		value += _sinwave_gen(phase_times[0], amp)
 		
-		value += sinwave_gen(phase_times[1], amp * 0.0316)
-		value += sinwave_gen(phase_times[2], amp * 0.0177)
-		value += sinwave_gen(phase_times[3], amp * 0.01)
-		value += sinwave_gen(phase_times[4], amp * 0.00562)
+		value += _sinwave_gen(phase_times[1], amp * 0.0316)
+		value += _sinwave_gen(phase_times[2], amp * 0.0177)
+		value += _sinwave_gen(phase_times[3], amp * 0.01)
+		value += _sinwave_gen(phase_times[4], amp * 0.00562)
 		
-		value += sinwave_gen(phase_times[5], amp * 0.0316)
-		value += sinwave_gen(phase_times[6], amp * 0.0177)
-		value += sinwave_gen(phase_times[7], amp * 0.01)
-		value += sinwave_gen(phase_times[8], amp * 0.00562)
+		value += _sinwave_gen(phase_times[5], amp * 0.0316)
+		value += _sinwave_gen(phase_times[6], amp * 0.0177)
+		value += _sinwave_gen(phase_times[7], amp * 0.01)
+		value += _sinwave_gen(phase_times[8], amp * 0.00562)
 		
 		raw_values.append(value)
 		
@@ -75,27 +75,27 @@ func generate_sample(notes: PoolIntArray, nps: float = 12):
 		beat_time += delta
 	
 	# Major Echos
-	var echo0_values = echo_filter(raw_values, 4, int(0.5 / delta), 0.5)
-	var source_values = mix_in(echo0_values, raw_values, 0.5, 1)
-	var echo1_values = echo_filter(source_values, 6, int(8 / delta), 0.4)
-	raw_values = mix_in(echo1_values, source_values, 0.5, 1)
+	var echo0_values := _echo_filter(raw_values, 4, int(0.5 / delta), 0.5)
+	var source_values := _mix_in(echo0_values, raw_values, 0.5, 1)
+	var echo1_values := _echo_filter(source_values, 6, int(8 / delta), 0.4)
+	raw_values = _mix_in(echo1_values, source_values, 0.5, 1)
 	
 	# Compress
-	var values = PoolByteArray()
+	var values := PackedByteArray()
 	for raw_value in raw_values:
-		var compressed = int(clamp(raw_value / 2, -0.5, 0.5) * 0xffff)
+		var compressed := int(clamp(raw_value / 2, -0.5, 0.5) * 0xffff)
 		values.append(compressed & 0xff)
 		values.append(compressed >> 8 & 0xff)
 	
 	sample.data = values
-	stream = sample
+	set_deferred(&"stream", sample)
 
-func sinwave_gen(phase: float, amplitude: float) -> float:
+func _sinwave_gen(phase: float, amplitude: float) -> float:
 	return sin(phase * TAU) * amplitude
 
-func echo_filter(values: PoolRealArray, count: int, delay: int, decay: float) -> PoolRealArray:
-	var original_length = len(values)
-	var delayed_values = PoolRealArray()
+func _echo_filter(values: PackedFloat32Array, count: int, delay: int, decay: float) -> PackedFloat32Array:
+	var original_length := len(values)
+	var delayed_values := PackedFloat32Array()
 	delayed_values.resize(original_length + delay * count)
 	
 	for i in len(delayed_values):
@@ -109,8 +109,8 @@ func echo_filter(values: PoolRealArray, count: int, delay: int, decay: float) ->
 	
 	return delayed_values
 
-func mix_in(values0: PoolRealArray, values1: PoolRealArray, gain0: float, gain1: float) -> PoolRealArray:
-	var mixed_values = PoolRealArray()
+func _mix_in(values0: PackedFloat32Array, values1: PackedFloat32Array, gain0: float, gain1: float) -> PackedFloat32Array:
+	var mixed_values := PackedFloat32Array()
 	
 	mixed_values.resize(len(values0))
 	

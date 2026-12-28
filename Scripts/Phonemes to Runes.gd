@@ -1,26 +1,29 @@
 extends Node
 
-onready var text_edit_node = get_node("TextEdit")
+@onready var text_edit_node := $TextEdit
 
-func rebuild() -> void:
-	var lines = Persistent.main_writer.patterns
+func _rebuild() -> void:
+	var lines := Persistent.main_writer.patterns
 	
-	var line_pool = PoolStringArray()
+	var line_pool := PackedStringArray()
 	for line in lines:
 		
-		var word_pool = PoolStringArray()
+		var word_pool := PackedStringArray()
 		for word in line:
 		
-			var phoneme_pool = PoolStringArray()
-			for rune in word:
-				phoneme_pool.append(get_phonemes_from_pattern(rune))
-			word_pool.append(phoneme_pool.join(" "))
-		line_pool.append(word_pool.join("  "))
-	text_edit_node.text = line_pool.join("\n")
-	text_edit_node.update()
+			var phoneme_pool := PackedStringArray()
+			for item in word:
+				if item is String:
+					phoneme_pool.append("{%s}" % item)
+				else:
+					phoneme_pool.append(_get_phonemes_from_pattern(item))
+			word_pool.append(" ".join(phoneme_pool))
+		line_pool.append("  ".join(word_pool))
+	text_edit_node.text = "\n".join(line_pool)
+	text_edit_node.queue_redraw()
 
-func get_phonemes_from_pattern(pattern: Array) -> String:
-	var empty = true
+func _get_phonemes_from_pattern(pattern: Array) -> String:
+	var empty := true
 	
 	for s in 5:
 		if pattern[s]:
@@ -29,8 +32,8 @@ func get_phonemes_from_pattern(pattern: Array) -> String:
 	
 	var vowel_phoneme: String
 	if not empty:
-		var vowel_translation = Persistent.get_translation("vowels", "rune", pattern.slice(0, 4))
-		if vowel_translation.empty():
+		var vowel_translation := Persistent.get_translation("vowels", "rune", pattern.slice(0, 5))
+		if vowel_translation.is_empty():
 			vowel_phoneme = "?"
 		else:
 			vowel_phoneme = vowel_translation.phoneme
@@ -44,8 +47,8 @@ func get_phonemes_from_pattern(pattern: Array) -> String:
 	
 	var consonant_phoneme: String
 	if not empty:
-		var consonant_translation = Persistent.get_translation("consonants", "rune", pattern.slice(5, 10))
-		if consonant_translation.empty():
+		var consonant_translation := Persistent.get_translation("consonants", "rune", pattern.slice(5, 11))
+		if consonant_translation.is_empty():
 			consonant_phoneme = "?"
 		else:
 			consonant_phoneme = consonant_translation.phoneme
@@ -63,6 +66,6 @@ func get_phonemes_from_pattern(pattern: Array) -> String:
 	
 	return ""
 
-func _tab_changed(tab: int) -> void:
+func tab_changed(tab: int) -> void:
 	if tab == get_index():
-		rebuild()
+		_rebuild()

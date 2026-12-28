@@ -1,10 +1,15 @@
 extends Node
+class_name Line
 
-var word_scene = preload("res://Scenes/Word.tscn")
-onready var word_instance: Node = word_scene.instance()
+var word_scene := preload("res://Scenes/Word.tscn")
+@onready var word_instance: Word = word_scene.instantiate()
+@onready var word_button: Button = %Button
 
-func add_word(idx: int = get_word_count(), update: bool = false) -> Node:
-	var word = word_instance.duplicate()
+func _ready() -> void:
+	word_button.pressed.connect(_on_word_button_pressed)
+
+func add_word(idx: int = get_word_count(), update: bool = false) -> Word:
+	var word := word_instance.duplicate()
 	
 	add_child(word, true)
 	move_child(word, idx)
@@ -15,7 +20,7 @@ func add_word(idx: int = get_word_count(), update: bool = false) -> Node:
 	return word
 
 func erase() -> void:
-	Persistent.main_writer.patterns.remove(get_line_index())
+	Persistent.main_writer.patterns.remove_at(get_line_index())
 	queue_free()
 	
 func get_word_count() -> int:
@@ -24,5 +29,5 @@ func get_word_count() -> int:
 func get_line_index() -> int:
 	return get_index()
 
-func _add_word_button_pressed() -> void:
+func _on_word_button_pressed() -> void:
 	add_word(get_word_count(), true)

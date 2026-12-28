@@ -1,30 +1,34 @@
 extends Node
 
-onready var lines_node = get_node("ScrollContainer/Lines")
-
 func _ready() -> void:
-	call_deferred("rebuild")
+	call_deferred("_rebuild")
 
-func rebuild() -> void:
-	lines_node.clear()
+func _rebuild() -> void:
+	%Lines.clear()
 	
-	var lines = Persistent.main_writer.patterns
+	var lines := Persistent.main_writer.patterns
 	
 	for line in lines:
-		var new_line = lines_node.add_line()
+		var new_line: Line = %Lines.add_line()
 		
 		for word in line:
-			var new_word = new_line.add_word()
+			var new_word := new_line.add_word()
 		
-			for rune in word:
-				var new_rune = new_word.add_rune()
-				var rune_gen = new_rune.get_node("Rune Generator")
-			
-				var segments = rune.slice(0, 10)
-				rune_gen.active_segments = segments
-				rune_gen.flipped = rune[11]
-				rune_gen.emit_signal("rune_edit", segments, rune[11])
+			for rune : Variant in word:
+				if rune is String:
+					new_word.add_text(rune)
+					continue
+				
+				if rune is Array:
+					var new_rune := new_word.add_rune()
+					var rune_gen: RuneEditor = new_rune.get_node("Rune Generator")
+					
+					var segments : Array[bool] = [] 
+					segments.assign(rune.slice(0, 11))
+					rune_gen.active_segments = segments
+					rune_gen.flipped = rune[11]
+					rune_gen.rune_edit.emit(segments, rune[11])
 
-func _tab_changed(tab: int) -> void:
+func tab_changed(tab: int) -> void:
 	if tab == get_index():
-		rebuild()
+		_rebuild()

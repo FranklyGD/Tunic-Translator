@@ -1,4 +1,4 @@
-tool
+@tool
 extends GridContainer
 
 func _enter_tree() -> void:
@@ -6,7 +6,7 @@ func _enter_tree() -> void:
 		request_ready()
 
 func _ready() -> void:
-	add_constant_override("hseparation", 15)
+	add_theme_constant_override("h_separation", 15)
 
 	for child in get_children():
 		child.queue_free()
@@ -33,30 +33,30 @@ func _ready() -> void:
 		add_child(HSeparator.new())
 	
 	for entry in Persistent.translations.vowels:
-		add_row(entry)
+		_add_row(entry)
 	
 	for i in 4:
 		add_child(HSeparator.new())
 
 	for entry in Persistent.translations.consonants:
-		add_row(entry)
+		_add_row(entry)
 
-func add_row(entry: Dictionary) -> void:
+func _add_row(entry: Dictionary) -> void:
 	var label
 
 	label = Label.new()
 	label.text = entry.phoneme
 	if entry.has("aliases"):
-		label.text += " (%s)" % PoolStringArray(entry.aliases).join(", ")
+		label.text += " (%s)" % ", ".join(PackedStringArray(entry.aliases))
 	add_child(label)
 
 	label = Label.new()
-	label.text = PoolStringArray(entry.examples).join(", ")
+	label.text = ", ".join(PackedStringArray(entry.examples))
 	add_child(label)
 
-	var trunic = preload("res://Scripts/Trunic.gd").new()
+	var trunic := preload("res://Scripts/Trunic.gd").new()
 
-	var rune = [false, false, false, false, false, false, false, false, false, false, false, false]
+	var rune := [false, false, false, false, false, false, false, false, false, false, false, false]
 	
 	if len(entry.rune) > 5:
 		for i in 6:
@@ -71,7 +71,7 @@ func add_row(entry: Dictionary) -> void:
 	trunic.height = 10
 	trunic.thickness = 2
 
-	var center = CenterContainer.new()
+	var center := CenterContainer.new()
 	center.add_child(trunic)
 
 	add_child(center)
